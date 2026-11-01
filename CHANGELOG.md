@@ -1,5 +1,13 @@
 # ZFT Cinematics Changelog
 
+## v0.2.0-dev.27 — Scene Transition picker (2026-11-01; test build)
+
+- Replace five always-visible Fade/Wipe GM toolbar controls with one compact **Scene Transition** selector; preserve the **Defaults** gear and **Narrate** actions.
+- Choose a one-time Fade or directional Wipe; select the same queued effect again to cancel, or use **Saved Default** to clear the queue. Next native scene activation consumes the choice and subsequent activations return to configured defaults.
+- Retain existing transition engine, settings, media, libWrapper integration, narration, Smooth Camera, player role behavior, and module APIs. No migration or persistent user-data changes.
+- JavaScript syntax, archive, and mock-selector regression checks performed locally; live Foundry V13 and V14 testing not claimed. See `docs/SCENE-TRANSITION-DEV27-TESTING.md`.
+
+
 ## v0.2.0 — Stable release (2026-10-15)
 
 Promoted from **v0.2.0-dev.25**, whose Narrate workflow passed **9/9 live Foundry V13 acceptance tests**. Promotion modifies the release version and documentation; no presentation, camera, audio, or scene-transition behavior was intentionally changed.

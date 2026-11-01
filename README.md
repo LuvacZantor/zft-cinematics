@@ -1,5 +1,6 @@
 # ZFT Cinematics
 
+**Current development test package: v0.2.0-dev.27** (one-button Scene Transition picker; V13 live acceptance pending).  
 Stable release: **v0.2.0** (promoted from the user-accepted `v0.2.0-dev.25`).  
 Target: **Foundry VTT V13 Build 351**. Foundry V14 is **not verified**.  
 Repository: https://github.com/LuvacZantor/zft-cinematics
@@ -35,6 +36,14 @@ ZFT Cinematics brings scene-transition effects, cinematic media, a shared Narrat
 
 - Per-client configurable pan/zoom smoothing, wheel zoom, right-drag panning, and optional throw/coast behavior.
 - **Director Camera** broadcasts, spotlight/framing, camera paths, and OBS recording presentation are future/deferred work, not included in v0.2.0.
+
+## Development test build: v0.2.0-dev.27
+
+- The five separate **Fade / Wipe Left / Wipe Right / Wipe Up / Wipe Down** GM toolbar icons are consolidated into a single **Scene Transition** (clapperboard) button. The existing **Cinematics: Saved Defaults** gear and **Narrate** controls remain independent.
+- Clicking the clapperboard opens a compact picker for a **one-shot** effect on the next native scene activation. Selecting the currently queued effect again cancels it; **Use Saved Default** clears a queued choice. Choosing an effect does not change the saved world defaults.
+- The original transition engine, scene activation wrapper, splash/video/logo options, Narrate editor/presentation, GM/player soundtrack/scroll control, Smooth Camera, and companion library are preserved. Existing GM/player permissions are unchanged.
+- **V13 Build 351:** install this complete `zft-cinematics-v0.2.0-dev.27.zip` test package manually, maintaining one `zft-cinematics/` top-level folder. Back up the previous working Cinematics installation and world settings. Do not replace the separate content-bearing `zft-narration-library` installation.
+- This is **locally validated only**, not user-accepted or released. Follow `docs/SCENE-TRANSITION-DEV27-TESTING.md`. **V14 remains unverified.**
 
 ## Installation / updating
 

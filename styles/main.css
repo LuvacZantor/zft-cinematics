@@ -87,3 +87,21 @@
 #scene-controls :is([data-tool="zft-cinematics-camera"], [data-action="zft-cinematics-camera"]):is(:hover, .active, [aria-pressed="true"]) :is(i, svg, .control-icon) {
   color: #28e887 !important;
 }
+
+/* One compact selector replaces five persistent GM canvas toolbar buttons. */
+.zft-cinematics-quick-transition-panel { display: grid; gap: 0.75rem; }
+.zft-cinematics-quick-transition-panel p,
+.zft-cinematics-quick-transition-panel small { margin: 0; }
+.zft-cinematics-quick-transition-panel small { opacity: 0.82; line-height: 1.45; }
+.zft-cinematics-quick-effect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.zft-cinematics-quick-effect {
+  display: flex; align-items: center; justify-content: flex-start; gap: 0.55rem;
+  width: 100%; min-height: 2.65rem; padding: 0.5rem 0.65rem;
+  border: 1px solid #55435d; border-radius: 7px;
+  background: #2e2539; color: #e9e2ee; cursor: pointer; text-align: left;
+}
+.zft-cinematics-quick-effect:first-child { grid-column: 1 / -1; }
+.zft-cinematics-quick-effect > .fa-check { margin-left: auto; }
+.zft-cinematics-quick-effect:is(:hover, :focus-visible),
+.zft-cinematics-quick-effect.selected { border-color: #28e887; background: #19563d; }
+.zft-cinematics-quick-effect:focus-visible { outline: 2px solid #28e887; outline-offset: 2px; }

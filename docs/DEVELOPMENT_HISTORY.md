@@ -1,5 +1,13 @@
 # ZFT Cinematics
 
+## Dev.27 | Consolidated one-shot scene transition picker (2026-11-01)
+
+- Baseline: `develop` at `fbfdf5d0d9013f4661a3d9d85629b39a8d849e74` (`0.2.0-dev.26`), original complete module source verified against supplied ZIP.
+- Replaced five standalone quick Fade/Wipe toolbar icons with one **Next Scene Transition** clapperboard action. The selector continues calling the pre-existing `queueNextEffect` logic, so it does not change saved defaults or native `Scene.activate()` behavior.
+- **Use Saved Default** explicitly clears a queued one-shot selection; re-selecting the same effect cancels it. Narration/editor transitions and GM/player camera preferences are separate and unchanged.
+- Test package: `zft-cinematics-v0.2.0-dev.27.zip`. Static checks and mocked picker behavior verified locally. Live V13 verification required; V14 unverified. GitHub not modified.
+
+
 GM-controlled cinematic scene transitions for Foundry VTT, with toolbar integration through ZFT Tools.
 
 ## Development build: v0.1.0-dev.26

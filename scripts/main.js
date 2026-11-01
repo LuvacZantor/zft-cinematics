@@ -2,7 +2,7 @@ import { registerNarrationSettings, initializeNarration, contributeNarrationTool
 import { registerCameraSettings, initializeSmoothCamera, contributeSmoothCameraTool, smoothCameraApi } from './smooth-camera.js';
 
 const ID = 'zft-cinematics';
-const VERSION = '0.2.0';
+const VERSION = '0.2.0-dev.27';
 const LOG = `[ZFT] 🎬 v${VERSION}`;
 const EFFECTS = ['fade', 'wipe-left', 'wipe-right', 'wipe-up', 'wipe-down'];
 const PRESENTATION_MODES = ['black', 'logo', 'single', 'random'];
@@ -534,6 +534,63 @@ function queueNextEffect(effect) {
     : `ZFT Cinematics: ${effect.replace('wipe-', 'Wipe ').replace('fade', 'Fade')} for the NEXT scene activation only.`);
 }
 
+// Relocate existing one-shot actions into a compact GM dialog; the effect
+// queue remains the same and native Scene.activate() is unchanged.
+async function openQuickTransitionPicker() {
+  if (!game.user?.isGM) return;
+  const choices = [
+    ['fade', 'Fade', 'fa-solid fa-circle-half-stroke'],
+    ['wipe-left', 'Wipe Left', 'fa-solid fa-arrow-left'],
+    ['wipe-right', 'Wipe Right', 'fa-solid fa-arrow-right'],
+    ['wipe-up', 'Wipe Up', 'fa-solid fa-arrow-up'],
+    ['wipe-down', 'Wipe Down', 'fa-solid fa-arrow-down']
+  ];
+  const selectedLabel = choices.find(([effect]) => effect === nextEffect)?.[1] ?? 'Saved Default';
+  const action = (effect, label, icon) => {
+    const selected = nextEffect === effect;
+    return `<button type="button" class="zft-cinematics-quick-effect${selected ? ' selected' : ''}"
+        data-zft-quick-effect="${effect ?? ''}" aria-pressed="${selected}">
+        <i class="${icon}" aria-hidden="true"></i><span>${label}</span>
+        ${selected ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}
+      </button>`;
+  };
+  const content = `<section class="zft-cinematics-quick-transition-panel">
+    <p>Choose a one-time effect for the <strong>next scene activation</strong>.</p>
+    <div class="zft-cinematics-quick-effect-grid" role="group" aria-label="Next scene transition effect">
+      ${action(null, 'Use Saved Default', 'fa-solid fa-gear')}
+      ${choices.map(([effect, label, icon]) => action(effect, label, icon)).join('')}
+    </div>
+    <small>Current: ${selectedLabel}. Activate the next scene through Foundry as usual.
+      Your saved defaults are not changed.</small>
+  </section>`;
+  try {
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: 'ZFT Cinematics | Next Scene Transition' },
+      position: { width: 355 },
+      content,
+      render: (_event, dialog) => {
+        for (const button of dialog.element?.querySelectorAll('[data-zft-quick-effect]') ?? []) {
+          button.addEventListener('click', () => {
+            const effect = button.dataset.zftQuickEffect;
+            if (!effect) {
+              // Only cancel an existing queue; a normal default isn't re-queued.
+              if (nextEffect) queueNextEffect(nextEffect);
+            } else {
+              queueNextEffect(effect);
+            }
+            void dialog.close();
+          });
+        }
+      },
+      buttons: [{ action: 'close', label: 'Close' }],
+      rejectClose: false
+    });
+  } catch (error) {
+    console.error(`${LOG} ❌ | Quick transition selector failed`, error);
+    ui.notifications.error('ZFT Cinematics: could not open the transition selector.');
+  }
+}
+
 async function browsePresentation(input, type = 'imagevideo') {
   const Picker = foundry.applications.apps.FilePicker.implementation;
   const picker = new Picker({
@@ -662,20 +719,10 @@ Hooks.on('zft-tools.collectTools', tools => {
       void openControls();
     }
   };
-  const choices = [
-    ['fade', 'Fade', 'fa-solid fa-circle-half-stroke'],
-    ['wipe-left', 'Wipe Left', 'fa-solid fa-arrow-left'],
-    ['wipe-right', 'Wipe Right', 'fa-solid fa-arrow-right'],
-    ['wipe-up', 'Wipe Up', 'fa-solid fa-arrow-up'],
-    ['wipe-down', 'Wipe Down', 'fa-solid fa-arrow-down']
-  ];
-  choices.forEach(([effect, label, icon], index) => {
-    tools[`${ID}-${effect}`] = {
-      name: `${ID}-${effect}`,
-      title: `Next Scene: ${label} (one time; click again to cancel)`,
-      icon, order: 40 + index, button: true, visible: true,
-      onChange: () => queueNextEffect(effect)
-    };
-  });
+  tools[`${ID}-transition`] = {
+    name: `${ID}-transition`, title: 'Next Scene Transition (one time)',
+    icon: 'fa-solid fa-clapperboard', order: 40, button: true, visible: true,
+    onChange: () => { void openQuickTransitionPicker(); }
+  };
   contributeNarrationTool(tools);
 });
