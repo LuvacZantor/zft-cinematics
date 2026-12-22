@@ -1,8 +1,8 @@
 {
   "id": "zft-cinematics",
   "title": "ZFT Cinematics",
-  "description": "Native scene activation transitions, wipes, splash media, persistent narration overlays and chat cards, plus client-configurable smooth pan and zoom.",
-  "version": "0.2.0-dev.27",
+  "description": "Native scene activation transitions, wipes, splash media, persistent narration overlays and chat cards, plus client-configurable smooth pan and zoom. Includes private GM Canvas Notes with cinematic image and text presentation.",
+  "version": "0.2.0-dev.31",
   "authors": [
     {
       "name": "Zantor's Realms"
@@ -10,7 +10,7 @@
   ],
   "compatibility": {
     "minimum": "13",
-    "verified": "13"
+    "maximum": "13"
   },
   "relationships": {
     "requires": [
@@ -34,7 +34,8 @@
   ],
   "styles": [
     "styles/main.css",
-    "styles/narration.css"
+    "styles/narration.css",
+    "styles/canvas-notes.css"
   ],
   "socket": true
 }

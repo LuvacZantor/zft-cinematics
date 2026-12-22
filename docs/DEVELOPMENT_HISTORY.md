@@ -1,5 +1,34 @@
 # ZFT Cinematics
 
+## Dev.31 | Canvas Notes quick presentation and text-only reveal (2026-12-22)
+
+- Immediate baseline: verified dev.30 ZIP SHA-256 `c7b18516cb1ce291d2e66a6bfd13da53b126a4edf6dc1c3080cc1d692d95859d`; remote develop unchanged at dev.27 commit `3493b554770d22240ada544cf35460d8fff9bb80`.
+- Owner requested direct right-click presentation and double-click editing, plus public text without an illustration. Implemented saved-note action menu, local-only public preview, and a scoped text-only Narrate layout using the shared request/state/render/close path.
+- Preserve separate private and public fields, existing image presentation layout, per-user storage schema 2, legacy migration, note positions, marker transition suppression, saved content, original Narrate editor and Smooth Camera.
+- Local model/DOM/engine-mock regression tests; live V13 and V14 validation not claimed. No remote writes. See `CANVAS-NOTES-DEV31-TESTING.md`.
+
+## Dev.30 | Canvas Notes pin anchoring (2026-12-22)
+
+- Exact immediate baseline: dev.29 ZIP SHA-256 `a7902b74abb163a553a51d32644c5db431c4389f64f4bcb31703eb0b8e6209b6`; remote develop remains dev.27 at `3493b554770d22240ada544cf35460d8fff9bb80`.
+- V13.351 / D&D5e 5.2.5 GM console confirmed dev.29 initialization, image uploads, Narrate render/close and all three label visibility modes; owner reported floating and snap-back during map pan. Computed marker transition was 0.5s; owner confirmed temporary transition:none override resolved the symptom.
+- Only functional change: scoped CSS transition suppression on note marker buttons. Existing positioning, Smooth Camera, note data, scene transition and Narrate implementation are preserved.
+- Local checks; dev.30 live acceptance pending. No GitHub or V14 changes.
+
+## Dev.29 | Recoverable Canvas Notes submission and persistent titles (2026-12-22)
+
+- Immediate baseline: delivered dev.28 ZIP SHA-256 `5b9f56224e12086fe5e9ebadbfe84127b48014b80e5a3336c1017be86301550d`; GitHub develop remains dev.27 at `3493b554770d22240ada544cf35460d8fff9bb80`.
+- Live V13.351 / D&D5e 5.2.5 owner-reported: server restart corrected UI layout; core note interactions liked; first uploaded image displayed and closed; second edit produced uncaught maximum-length exception in DialogV2 callback and locked Save/Cancel.
+- Guard documented V13 DialogV2 _onSubmit subclass hook; direct field validation, action-specific error and retry, commit before close, 6,000-character public caption limit; title mode is an optional field in current per-user schema 2.
+- Existing presentations, note records, assets and original standalone data remain intact. Local automated tests pending live acceptance. No GitHub writes or V14 changes.
+
+## Dev.28 | Canvas Notes integrated into Cinematics (2026-12-22)
+
+- Baseline: `develop` commit `3493b554770d22240ada544cf35460d8fff9bb80` (0.2.0-dev.27); all 38 repository blobs verified against Git blob SHA-1. Standalone Canvas Notes 13.0.0-dev.1 provides the original tested pin interaction model.
+- Add per-user, per-scene note storage with copy-once migration; original legacy records retained. No duplicate controls if standalone remains active.
+- Reuse synchronized Narrate world state for an explicitly public image/optional title/caption/audio; add scoped image-first overlay layout. Other presentation types unchanged.
+- New assets stored under world data; preserve companion library, existing settings and previous behavior.
+- Complete V13 test ZIP; local tests only; actual Foundry UI, file upload, user-scope transport, simultaneous clients and visual fades remain pending. No GitHub write or V14 change.
+
 ## Dev.27 | Consolidated one-shot scene transition picker (2026-11-01)
 
 - Baseline: `develop` at `fbfdf5d0d9013f4661a3d9d85629b39a8d849e74` (`0.2.0-dev.26`), original complete module source verified against supplied ZIP.

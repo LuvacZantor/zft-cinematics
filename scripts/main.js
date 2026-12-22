@@ -1,8 +1,9 @@
+import { registerCanvasNotes, initializeCanvasNotes } from './canvas-notes/main.mjs';
 import { registerNarrationSettings, initializeNarration, contributeNarrationTool, narrationApi } from './narration.js';
 import { registerCameraSettings, initializeSmoothCamera, contributeSmoothCameraTool, smoothCameraApi } from './smooth-camera.js';
 
 const ID = 'zft-cinematics';
-const VERSION = '0.2.0-dev.27';
+const VERSION = '0.2.0-dev.31';
 const LOG = `[ZFT] 🎬 v${VERSION}`;
 const EFFECTS = ['fade', 'wipe-left', 'wipe-right', 'wipe-up', 'wipe-down'];
 const PRESENTATION_MODES = ['black', 'logo', 'single', 'random'];
@@ -631,6 +632,7 @@ Hooks.on('renderSettingsConfig', (app, html) => {
 
 Hooks.once('init', () => {
   registerNarrationSettings();
+  registerCanvasNotes();
   registerCameraSettings();
   game.settings.register(ID, 'automatic', {
     name: 'Enable Automatic Scene Transitions',
@@ -684,6 +686,11 @@ Hooks.once('setup', initializeSmoothCamera);
 
 Hooks.once('ready', () => {
   initializeNarration();
+  void initializeCanvasNotes(
+    request => game.user?.isGM ? narrationApi.narrate(request) : false,
+    request => game.user?.isGM ? narrationApi.previewCanvasNote(request) : false,
+    () => narrationApi.closeCanvasNotePreview()
+  );
   // Fallback only if setup-time registration was unavailable.
   initializeSmoothCamera();
   syncQuickEffectHighlight();
