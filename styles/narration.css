@@ -1145,3 +1145,64 @@
   .zft-narration-gm-scroll-row {justify-content:center;}
   .zft-cinematics-narration-overlay > .zft-cinematics-narration-controls .zft-narration-gm-scroll {max-width:calc(100vw - 48px);}
 }
+
+/* dev.28: image-first cinematic reveal, using the original synchronized overlay. */
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] > .zft-cinematics-narration-card {
+  width: fit-content;
+  max-width: min(94vw, 1680px);
+  max-height: 86dvh;
+  padding: clamp(.6rem, 1.2vw, 1.15rem);
+  border-color: rgba(185, 154, 86, .58);
+}
+.zft-cinematics-narration-overlay.gm-control[data-presentation="canvas-image"] > .zft-cinematics-narration-card {
+  max-height: min(76dvh, max(25dvh, calc(100dvh - 200px)));
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] .zft-cinematics-narration-title {
+  font-size: clamp(1.2rem, 2.4vw, 2.3rem);
+  margin-bottom: .4em;
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] .zft-cinematics-narration-content {
+  font-size: clamp(.95rem, 1.2vw, 1.25rem);
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] .zft-narration-image {
+  width: auto; height: auto; max-width: min(84vw, 1500px);
+  max-height: 68dvh; margin: .2em auto; object-fit: contain;
+}
+.zft-cinematics-narration-overlay.gm-control[data-presentation="canvas-image"] .zft-narration-image {
+  max-height: min(56dvh, max(18dvh, calc(100dvh - 250px)));
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] .zft-cinematics-narration-content > p {
+  max-width: 72ch; margin: .6em auto 0;
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] [data-action="edit-published-narration"],
+.zft-cinematics-narration-overlay[data-presentation="canvas-image"] [data-action="save-published-narration"] {
+  display: none !important;
+}
+
+/* dev.31: readable text-only Canvas Note reveals use the same cinematic
+   backdrop, transition, synchronized scrolling, audio and close controls. */
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] > .zft-cinematics-narration-card {
+  width: fit-content;
+  max-width: min(90vw, 1000px);
+  max-height: 80dvh;
+  border-color: rgba(185,154,86,.58);
+  padding: clamp(1rem, 2.2vw, 2rem);
+}
+.zft-cinematics-narration-overlay.gm-control[data-presentation="canvas-text"] > .zft-cinematics-narration-card {
+  max-height: min(74dvh, max(25dvh, calc(100dvh - 200px)));
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] .zft-cinematics-narration-title {
+  font-size: clamp(1.6rem, 3vw, 3.15rem);
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] .zft-cinematics-narration-content {
+  font-size: clamp(1.1rem, 1.75vw, 1.75rem);
+  line-height: 1.5;
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] .zft-cinematics-narration-content > p {
+  max-width: 72ch;
+  margin: .6em auto 0;
+}
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] [data-action="edit-published-narration"],
+.zft-cinematics-narration-overlay[data-presentation="canvas-text"] [data-action="save-published-narration"] {
+  display: none !important;
+}

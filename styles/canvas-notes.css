@@ -1,0 +1,238 @@
+#zft-canvas-notes-overlay {
+  position: fixed;
+  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+#zft-canvas-notes-overlay[hidden],
+#zft-canvas-notes-overlay [hidden] { display: none !important; }
+#zft-canvas-notes-overlay .zft-cn-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#zft-canvas-notes-overlay .zft-cn-marker {
+  position: absolute;
+  /* Coordinates must follow the map immediately, not Foundry button transitions. */
+  transition: none !important;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #684b21;
+  border-radius: 5px;
+  background: #f4d474;
+  color: #342615;
+  box-shadow: 0 1px 4px #000b;
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+}
+#zft-canvas-notes-overlay .zft-cn-marker:hover,
+#zft-canvas-notes-overlay .zft-cn-marker:focus-visible {
+  background: #ffe9a3;
+  outline: 2px solid #28e887;
+  outline-offset: 2px;
+}
+#zft-canvas-notes-overlay .zft-cn-marker:active { cursor: grabbing; }
+#zft-canvas-notes-overlay .zft-cn-tooltip {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(390px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  padding: 12px;
+  border-radius: 7px;
+  border: 1px solid #55435d;
+  background: #171421;
+  color: #e9e2ee;
+  box-shadow: 0 4px 14px #0009;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#zft-canvas-notes-overlay .zft-cn-tooltip strong {
+  display: block;
+  font-size: 15px;
+  color: #28e887;
+}
+#zft-canvas-notes-overlay .zft-cn-tooltip strong + .zft-cn-tooltip-body { margin-top: 6px; }
+#zft-canvas-notes-overlay .zft-cn-tooltip-body { white-space: pre-wrap; }
+#zft-canvas-notes-overlay .zft-cn-placement {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.zft-canvas-notes-dialog .zft-cn-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  color: #e9e2ee;
+  background: #171421;
+  border-radius: 6px;
+}
+.zft-canvas-notes-dialog .zft-cn-fields label { display: block; font-weight: 600; }
+.zft-canvas-notes-dialog .zft-cn-fields input,
+.zft-canvas-notes-dialog .zft-cn-fields textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  color: #e9e2ee;
+  background: #26202f;
+  border: 1px solid #55435d;
+  border-radius: 4px;
+}
+.zft-canvas-notes-dialog .zft-cn-fields textarea { resize: vertical; min-height: 110px; max-height: 50vh; }
+.zft-canvas-notes-dialog .zft-cn-fields textarea:focus,
+.zft-canvas-notes-dialog .zft-cn-fields input:focus { outline: 2px solid #28e887; }
+.zft-canvas-notes-dialog .zft-cn-fields p { font-size: 12px; color: #b5aabd; margin: 0; }
+.zft-canvas-notes-dialog .zft-cn-danger { color: #ef8787; }
+
+/* dev.28: illustration attachment, private preview and explicit reveal. */
+#zft-canvas-notes-overlay .zft-cn-image-badge {
+  position: absolute; right: -6px; top: -6px; padding: 2px;
+  font-size: 10px; line-height: 1; border-radius: 3px;
+  background: #176b40; color: #f1fff7; border: 1px solid #28e887;
+}
+#zft-canvas-notes-overlay .zft-cn-tooltip-image {
+  display: block; max-width: 100%; max-height: 155px;
+  height: auto; width: auto; margin-top: 8px; object-fit: contain; border-radius: 4px;
+}
+.zft-canvas-notes-dialog .zft-cn-fields [hidden] { display: none !important; }
+.zft-canvas-notes-dialog .zft-cn-fields { max-height: 65dvh; overflow: auto; }
+.zft-canvas-notes-dialog .zft-cn-fields select {
+  display: block; width: 100%; margin-top: 6px;
+  color: #e9e2ee; background: #26202f; border: 1px solid #55435d;
+}
+.zft-canvas-notes-dialog .zft-cn-image-section,
+.zft-canvas-notes-dialog .zft-cn-public {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border: 1px solid #55435d; border-radius: 5px;
+}
+.zft-canvas-notes-dialog .zft-cn-public { display: block; }
+.zft-canvas-notes-dialog .zft-cn-public label { margin-top: 10px; }
+.zft-canvas-notes-dialog .zft-cn-public summary { cursor: pointer; color: #9ce5bc; }
+.zft-canvas-notes-dialog .zft-cn-public textarea { min-height: 55px; }
+.zft-canvas-notes-dialog .zft-cn-image-preview {
+  display: grid; place-items: center; min-height: 48px; padding: 6px;
+  background: #0d1014; border: 1px dashed #55435d; border-radius: 4px;
+}
+.zft-canvas-notes-dialog .zft-cn-image-preview img {
+  max-height: 145px; max-width: 100%; object-fit: contain; width: auto; height: auto;
+}
+.zft-canvas-notes-dialog .zft-cn-media-actions {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px;
+}
+.zft-canvas-notes-dialog .zft-cn-media-actions button {
+  width: auto; flex: 1 1 auto; font-size: .83rem;
+}
+.zft-canvas-notes-dialog [data-zft-cn-status] { font-size: .8rem; color: #b5aabd; }
+.zft-canvas-notes-dialog [data-action="present"]:not(:disabled) {
+  background: #176b40; color: #f1fff7; border-color: #28e887;
+}
+.zft-canvas-notes-dialog [data-action="present"]:disabled { opacity: .45; }
+
+/* dev.29: fixed-size, non-interactive labels move with the GM-only pins. */
+#zft-canvas-notes-overlay .zft-cn-marker-title {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  padding: 3px 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(23,20,33,.94);
+  border: 1px solid #684b21;
+  border-radius: 4px;
+  box-shadow: 0 2px 5px #0009;
+  color: #f4d474;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 650;
+  pointer-events: none;
+}
+.zft-canvas-notes-dialog .zft-cn-fields .zft-cn-validation {
+  border-left: 3px solid #ef8787;
+  padding: 6px 8px;
+  background: #38232d;
+  color: #ffb8b8;
+  overflow-wrap: anywhere;
+}
+
+/* dev.31: GM-only action menu; never change Foundry's global menus/buttons. */
+#zft-canvas-notes-overlay .zft-cn-context-menu {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 4;
+  pointer-events: auto;
+  width: 238px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  background: linear-gradient(160deg,#23192c,#171421);
+  color: #e9e2ee;
+  border: 1px solid #55435d;
+  border-radius: 7px;
+  box-shadow: 0 4px 16px #000b;
+}
+#zft-canvas-notes-overlay .zft-cn-menu-heading {
+  color: #f1e8f7;
+  padding: 7px 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid #55435d;
+}
+#zft-canvas-notes-overlay .zft-cn-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #2e2539;
+  color: #e9e2ee;
+  text-align: left;
+  font-size: .85rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+#zft-canvas-notes-overlay .zft-cn-menu-item i {
+  flex: 0 0 16px;
+  text-align: center;
+}
+#zft-canvas-notes-overlay .zft-cn-menu-item:enabled:is(:hover,:focus-visible) {
+  border-color: #28e887;
+  outline: 1px solid #28e887;
+  background: #3c3847;
+}
+#zft-canvas-notes-overlay .zft-cn-menu-present:enabled { background: #19563d; color: #f1fff7; }
+#zft-canvas-notes-overlay .zft-cn-menu-delete { color: #ef8787; margin-top: 4px; }
+#zft-canvas-notes-overlay .zft-cn-menu-item:disabled { opacity: .45; cursor: not-allowed; }

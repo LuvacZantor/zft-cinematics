@@ -1,5 +1,5 @@
 /**
- * ZFT Cinematics | Smooth Camera Phase 1 (Foundry V13)
+ * ZFT Cinematics | Smooth Camera Phase 1 (Foundry V14)
  * Client-side mouse-wheel zoom easing and Photoshop-style right-mouse panning.
  *
  * Right-drag uses Foundry's unmodified native cursor-to-canvas movement.
@@ -9,7 +9,7 @@
  * an older native/presented camera target, which caused Dev 19/20 springing.
  */
 const ID = 'zft-cinematics';
-const VERSION = '0.2.0-dev.27';
+const VERSION = '14.0.0-dev.2';
 const LOG = `[ZFT] 🎥 v${VERSION} | Smooth Camera`;
 const OTHER_CAMERA_MODULES = ['aeris-smooth-camera', 'ez-glide'];
 const EASING = {
@@ -32,6 +32,7 @@ const settings = () => ({
 });
 let animation = null;
 let drag = false;
+let dragViewKey = null;
 let coast = null;
 let dragSamples = []; // Native viewport positions: fallback velocity source.
 let pointerSamples = []; // Actual mouse positions: primary release-velocity source.
@@ -48,6 +49,7 @@ let installedPhase = 'not-installed';
 function goodCamera(c = canvas) {
   return Boolean(c?.ready && c.stage?.pivot && c.stage?.scale && !c.loading);
 }
+function viewKey(c) { return `${c.scene?.id ?? ''}:${c.level?.id ?? ''}`; }
 function view(c = canvas) {
   if (!goodCamera(c)) return null;
   const { x, y } = c.stage.pivot;
@@ -86,7 +88,7 @@ function stop() {
   }
 }
 function apply(c, v) {
-  // Canvas.pan() is the supported V13 entry point for constrained viewport
+  // Canvas.pan() is the supported V14 entry point for constrained viewport
   // changes. The animation never mutates the stage transform directly.
   c.pan({ x: v.x, y: v.y, scale: v.scale });
 }
@@ -94,7 +96,7 @@ function animateTo(c, destination, duration = settings().duration, easing = sett
   const initial = view(c);
   if (!initial || !changes(initial, destination)) return false;
   stop();
-  const scene = c.scene?.id;
+  const scene = viewKey(c);
   const started = clock();
   const time = Math.max(100, Math.min(1000, Number(duration) || 500));
   const ease = EASING[easing] ?? EASING.easeOut;
@@ -102,7 +104,7 @@ function animateTo(c, destination, duration = settings().duration, easing = sett
   animation = current;
   const tick = now => {
     if (animation !== current) return;
-    if (!goodCamera(c) || c.scene?.id !== current.scene || drag || !settings().available || !settings().enabled) {
+    if (!goodCamera(c) || viewKey(c) !== current.scene || drag || !settings().available || !settings().enabled) {
       stop();
       return;
     }
@@ -131,7 +133,7 @@ function wheel(wrapped, event) {
   if (!before) return wrapped(event);
   // Compute subsequent scroll steps from the intended zoom target, rather than
   // an intermediate frame, so rapid wheel events don't lose zoom distance.
-  const queued = animation?.scene === c.scene?.id ? animation.target : null;
+  const queued = animation?.scene === viewKey(c) ? animation.target : null;
   if (queued) apply(c, queued);
   let result;
   try {
@@ -237,9 +239,9 @@ function queueRelease(c, event, origin) {
       pointerSamples = pointerSamples.filter(x => at - x.at <= POINTER_WINDOW_MS).slice(-20);
     }
   }
-  const doThrow = enabled('pan') && settings().momentum && goodCamera(c);
+  const doThrow = enabled('pan') && settings().momentum && goodCamera(c) && dragViewKey === viewKey(c);
   const velocity = doThrow ? flickVelocity(c) : { x: 0, y: 0, reason: 'Throw disabled or camera unavailable' };
-  const release = { frame: 0, scene: c.scene?.id, velocity, canThrow: doThrow };
+  const release = { frame: 0, scene: viewKey(c), velocity, canThrow: doThrow };
   pendingRelease = release;
   unlistenPointer();
   // IMPORTANT: drag remains true until the next frame to avoid interfering
@@ -250,7 +252,7 @@ function queueRelease(c, event, origin) {
     drag = false;
     dragSamples = [];
     pointerSamples = [];
-    if (release.canThrow && goodCamera(c) && c.scene?.id === release.scene) {
+    if (release.canThrow && goodCamera(c) && viewKey(c) === release.scene) {
       throwPan(c, velocity);
     }
   });
@@ -310,7 +312,7 @@ function throwPan(c, velocity) {
   const source = view(c);
   if (!source || !goodCamera(c)) return;
   const preferences = settings();
-  const scene = c.scene?.id;
+  const scene = viewKey(c);
   const duration = Math.max(100, Math.min(1000, Number(preferences.duration) || 500));
   const tau = Math.max(35, duration / 3);
   const width = c.app?.renderer?.screen?.width ?? window.innerWidth ?? 1200;
@@ -326,7 +328,7 @@ function throwPan(c, velocity) {
   coast = motion;
   const tick = now => {
     if (coast !== motion) return;
-    if (drag || !goodCamera(c) || c.scene?.id !== scene || !enabled('pan') || !settings().momentum) {
+    if (drag || !goodCamera(c) || viewKey(c) !== scene || !enabled('pan') || !settings().momentum) {
       stop();
       return;
     }
@@ -365,6 +367,7 @@ function dragStart(wrapped, ...args) {
   pointerSamples = [];
   const outcome = wrapped(...args);
   drag = true;
+  dragViewKey = viewKey(this);
   captureNativePointer(...args);
   listenPointer();
   return outcome;
@@ -501,7 +504,7 @@ export async function openCameraSettings() {
     ],
     rejectClose: false
   });
-  if (!result) return;
+  if (!result || typeof result !== 'object') return;
   if (!Number.isFinite(result.cameraDuration) || result.cameraDuration < 100 ||
       result.cameraDuration > 1000 || !Number.isInteger(result.cameraDuration) ||
       !Object.hasOwn(EASING, result.cameraEasing)) {
@@ -522,20 +525,43 @@ export function initializeSmoothCamera() {
     warnedNoWrapper = true;
     return;
   }
+  const targets = [
+    ['_onMouseWheel', wheel],
+    ['_onDragRightStart', dragStart],
+    ['_onDragRightMove', dragMove],
+    ['_onDragRightDrop', dragEnd],
+    ['_onDragRightCancel', dragCancel]
+  ];
+  const registrations = [];
+  const hookIds = [];
   try {
-    libWrapper.register(ID, 'Canvas.prototype._onMouseWheel', wheel, 'WRAPPER');
-    libWrapper.register(ID, 'Canvas.prototype._onDragRightStart', dragStart, 'WRAPPER');
-    libWrapper.register(ID, 'Canvas.prototype._onDragRightMove', dragMove, 'WRAPPER');
-    libWrapper.register(ID, 'Canvas.prototype._onDragRightDrop', dragEnd, 'WRAPPER');
-    libWrapper.register(ID, 'Canvas.prototype._onDragRightCancel', dragCancel, 'WRAPPER');
-    Hooks.on('canvasTearDown', () => { stop(); drag = false; unlistenPointer(); dragSamples = []; pointerSamples = []; });
-    Hooks.on('canvasReady', stop);
+    const proto = foundry.canvas.Canvas.prototype;
+    for (const [method] of targets) {
+      if (typeof proto[method] !== 'function') throw new Error(`V14 Canvas.${method} unavailable`);
+    }
+    for (const [method, wrapper] of targets) {
+      const target = `foundry.canvas.Canvas.prototype.${method}`;
+      const registration = libWrapper.register(ID, target, wrapper, 'WRAPPER');
+      registrations.push(registration ?? target);
+    }
+    const resetGesture = () => { stop(); drag = false; dragViewKey = null; unlistenPointer(); dragSamples = []; pointerSamples = []; };
+    for (const hook of ['canvasTearDown', 'canvasReady']) hookIds.push([hook, Hooks.on(hook, resetGesture)]);
     installed = true;
     installedPhase = game.ready ? 'ready' : 'setup';
     noConflict();
+    console.info(`${LOG} ✅ | V14 camera wrappers installed (${installedPhase})`);
   } catch (error) {
     stop();
-    console.error(`${LOG} ❌ | Could not initialize smooth camera; Foundry camera controls remain available`, error);
+    drag = false;
+    unlistenPointer();
+    for (const [hook, hookId] of hookIds) Hooks.off(hook, hookId);
+    for (const registration of registrations.reverse()) {
+      try { libWrapper.unregister(ID, registration); }
+      catch (cleanupError) { console.error(`${LOG} ❌ | Camera wrapper rollback failed`, cleanupError); }
+    }
+    installed = false;
+    installedPhase = 'not-installed';
+    console.error(`${LOG} ❌ | Could not initialize smooth camera; native camera remains available`, error);
   }
 }
 

@@ -1,10 +1,12 @@
 /**
- * ZFT Cinematics Narration - Phase 1 presentation + rich editor (V13 target).
+ * ZFT Cinematics Narration - Phase 1 presentation + rich editor (V14 target).
  * The world setting remains authoritative; legacy message-only states and
  * narrate(text) calls are accepted without migration.
  */
 const ID = 'zft-cinematics';
-const VERSION = '0.2.0-dev.27';
+const VERSION = '14.0.0-dev.2';
+// Retain the tested V1 editor and dialog lifecycle on V14; no UI rewrite.
+const Dialog = foundry.appv1.api.Dialog;
 const LOG = `[ZFT] 🎙️ v${VERSION} | Cinematics Narration`;
 const STATE_KEY = 'narrationState';
 const MINIMUM_ROLE_KEY = 'narrationMinimumRole';
@@ -266,7 +268,7 @@ const SAFE_FONTS = Object.freeze({
 });
 /** The loaded Foundry world font registry includes core and GM-added fonts. */
 function getAvailableNarrationFonts() {
-  const provider = foundry?.applications?.settings?.menus?.FontConfig ?? globalThis.FontConfig;
+  const provider = foundry.applications.settings.menus.FontConfig;
   let registered = [];
   try {
     if (typeof provider?.getAvailableFonts === 'function') registered = provider.getAvailableFonts();
@@ -432,7 +434,7 @@ async function createNarrationFolder(pack, name, parentId = '') {
   if (parent && parent.depth >= 3) throw new Error('Foundry supports up to four folder levels.');
   const sibling = folders.some(f => f.parent === (parentId || null) && f.name.toLowerCase() === cleaned.toLowerCase());
   if (sibling) throw new Error('A folder with that name already exists here.');
-  const doc = await Folder.implementation.create({name: cleaned, type: 'JournalEntry',
+  const doc = await foundry.documents.Folder.implementation.create({name: cleaned, type: 'JournalEntry',
     folder: parentId || null}, {pack: LIBRARY_PACK});
   if (!doc?.id) throw new Error('Foundry did not confirm folder creation.');
   return doc.id;
@@ -499,7 +501,7 @@ async function getGraphicIndex({ create = false, unlocked = false } = {}) {
   let entry = docs.find(doc => doc.flags?.[ID]?.graphicIndex?.schema === LIBRARY_INDEX_SCHEMA);
   if (!entry && create) {
     if (pack.locked) throw new Error('Unlock ZFT Narrations before uploading graphics.');
-    entry = await JournalEntry.implementation.create({
+    entry = await foundry.documents.JournalEntry.implementation.create({
       name: LIBRARY_INDEX_NAME,
       flags: { [ID]: { graphicIndex: { schema: LIBRARY_INDEX_SCHEMA, assets: [] } } }
     }, { pack: LIBRARY_PACK });
@@ -1018,6 +1020,8 @@ function normalizeRequest(value) {
   const src = typeof value === 'string' ? { message: value } : (value ?? {});
   const request = {
     type: normalizeType(src.type),
+    ...(src.canvasImage === true ? {canvasImage:true} : {}),
+    ...(src.canvasText === true && src.canvasImage !== true ? {canvasText:true} : {}),
     title: String(src.title ?? '').trim().slice(0, 240),
     message: String(src.message ?? '').trim().slice(0, MAX_NARRATION_TEXT),
     messageHtml: typeof src.messageHtml === 'string' ? src.messageHtml.slice(0, MAX_RICH_HTML) : '',
@@ -1037,6 +1041,8 @@ function cleanRequest(raw) {
   if (!normalized) return null;
   return {
     type: normalized.type,
+    ...(normalized.canvasImage === true ? {canvasImage:true} : {}),
+    ...(normalized.canvasText === true && normalized.canvasImage !== true ? {canvasText:true} : {}),
     title: escapeText(normalized.title),
     message: normalized.messageHtml
       ? (sanitizeNarrationHtml(normalized.messageHtml) || escapeText(normalized.message))
@@ -1227,7 +1233,7 @@ function installNarrationScroll(overlay) {
     raf=0;previousTime=0;running=false;
   };
   const broadcast=(force=false)=>{
-    if (!leader || mode!=='follow-gm' || !active()) return;
+    if (overlay.id!==OVERLAY_ID || !leader || mode!=='follow-gm' || !active()) return;
     const now=Date.now();
     if (!force && now-lastSent<SCROLL_SYNC_INTERVAL_MS) {
       if(!trailingBroadcastTimer){
@@ -1781,6 +1787,40 @@ function showPreview(dialog, root, request, draft) {
   overlay.querySelector('[data-action="preview-back"]')?.focus();
   return true;
 }
+/** GM-local preview of a saved Canvas Note. Reuse the normal Cinematics
+ * preview engine without offering library/editor actions on a note. */
+function previewCanvasNote(request) {
+  if (!game.user?.isGM || !(request?.canvasImage || request?.canvasText)) return false;
+  const display = cleanRequest(request);
+  if (!display) return false;
+  if (previewSession) closePreview({returnToEditor:true});
+  const overlay = buildPreviewOverlay();
+  for (const action of ['preview-back','preview-save','preview-publish'])
+    overlay.querySelector(`[data-action="${action}"]`)?.remove();
+  const title=overlay.querySelector('.zft-cinematics-narration-title');
+  const content=overlay.querySelector('.zft-cinematics-narration-content');
+  title.innerHTML=display.title;content.innerHTML=display.message;
+  title.hidden=!display.title;content.hidden=!display.message;
+  overlay.dataset.presentation=display.canvasImage===true?'canvas-image':'canvas-text';
+  previewSession={kind:'canvas-note', request:structuredClone(request),draft:{audio:display.audio}};
+  try {
+    applyNarrationTransition(overlay,display.transition,display.transitionDuration);
+    applyNarrationAppearance(overlay,display.appearance);
+    replayNarrationEntrance(overlay);
+    applyNarrationFonts(overlay);
+    overlay.zftScrollController?.reset('preview',display.scrollSpeed,display.scrollMode);
+    overlay.zftAudioController?.sync('preview',display.audio);
+    overlay.zftPositionGmControls?.();
+    overlay.querySelector('[data-action="preview-close"]')?.focus();
+    return true;
+  } catch(error) {
+    closePreview({returnToEditor:false});
+    throw error;
+  }
+}
+function closeCanvasNotePreview() {
+  if (previewSession?.kind==='canvas-note') closePreview({returnToEditor:false});
+}
 function updateEditorSavedIdentity(root, saved) {
   if (!root) return;
   root.dataset.zftNarrationEntryId = saved.entryId ?? '';
@@ -1899,7 +1939,7 @@ function renderState(state = getState()) {
       hideContentTimer=null;
     },Math.max(100,ms+50));
   } else {title.innerHTML='';content.innerHTML='';title.hidden=true;content.hidden=true;}
-  overlay.dataset.presentation = type;
+  overlay.dataset.presentation = state?.canvasImage === true ? "canvas-image" : state?.canvasText === true ? "canvas-text" : type;
   const newKey=active?narrationStateKey(state):'';
   const newNarration=active && overlay.dataset.zftRenderKey!==newKey;
   if(active){
@@ -1968,6 +2008,8 @@ function makeState(request, previous) {
     message: request.message,
     title: request.title,
     type: request.type,
+    ...(request.canvasImage === true ? {canvasImage:true} : {}),
+    ...(request.canvasText === true && request.canvasImage !== true ? {canvasText:true} : {}),
     createdAt,
     expiresAt: request.duration ? createdAt + request.duration * 1000 : 0,
     scrollSpeed: narrationScrollSpeed(request.scrollSpeed),scrollMode:normalizeScrollMode(request.scrollMode),
@@ -1986,7 +2028,7 @@ async function createNarrationAsGM(request) {
     console.warn(`${LOG} ⚠️ | Could not record Narrate graphic usage`, error));
   if (!request.postChat) return true;
   try {
-    await ChatMessage.create({
+    await foundry.documents.ChatMessage.implementation.create({
       content: buildChatCard(request),
       speaker: { alias: getSetting(SPEAKER_ALIAS_KEY), scene: game.user?.viewedScene },
       flags: { [ID]: { type: CHAT_FLAG, id: next.id } }
@@ -2000,13 +2042,18 @@ async function createNarrationAsGM(request) {
   console.info(`${LOG} ✅ | Narration overlay and chat card shared`, { id: next.id, type: request.type });
   return true;
 }
-async function handlePlayerNarration(message) {
+async function handlePlayerNarration(message, userId) {
   if (!isPrimaryGM() || message.flags?.[ID]?.request !== true) return;
   if (message.flags?.[ID]?.type !== CHAT_FLAG) return;
-  const author = message.user;
-  if (!author || !mayNarrate(author)) {
+  // V14's author field identifies the original author. The createDocument hook
+  // separately identifies the user initiating the operation; require both to
+  // match and evaluate the actual requesting user's current role.
+  const author = message.author;
+  const sender = game.users.get(userId);
+  const authorId = typeof author === 'string' ? author : author?.id;
+  if (!sender || authorId !== sender.id || !mayNarrate(sender)) {
     console.warn(`${LOG} ⚠️ | Ignored unauthorized narration chat request`, {
-      messageId: message.id, userId: author?.id
+      messageId: message.id, userId, authorId
     });
     return;
   }
@@ -2022,7 +2069,7 @@ async function handlePlayerNarration(message) {
     }
     await noteManagedAssetsUsed(`${request.message}<img src="${request.appearance.texture}">`).catch(error =>
       console.warn(`${LOG} ⚠️ | Could not record requested graphic usage`, error));
-    console.info(`${LOG} ✅ | Player narration shared`, { id: next.id, userId: author.id, messageId: message.id });
+    console.info(`${LOG} ✅ | Player narration shared`, { id: next.id, userId: sender.id, messageId: message.id });
   };
   const run = externalNarrationChain.then(update, update);
   externalNarrationChain = run.catch(() => undefined);
@@ -2043,7 +2090,7 @@ export async function narrate(value) {
     ui.notifications?.warn('ZFT Cinematics: an active GM is required for shared narration.');
     return false;
   }
-  await ChatMessage.create({
+  await foundry.documents.ChatMessage.implementation.create({
     content: request.postChat ? buildChatCard(request) : '<p>Narration request sent to the GM (not publicly posted).</p>',
     whisper: request.postChat ? [] : Array.from(game.users).filter(user => user.isGM && user.active).map(user => user.id),
     speaker: { alias: getSetting(SPEAKER_ALIAS_KEY), scene: game.user?.viewedScene },
@@ -2063,6 +2110,8 @@ export async function closeNarration(options = {}) {
   const closed = await setNarrationState({
     id: Number(current?.id ?? 0), active: false, message: '', title: '',
     type: normalizeType(current?.type), createdAt: Number(current?.createdAt ?? Date.now()),
+    ...(current?.canvasImage === true ? {canvasImage:true} : {}),
+    ...(current?.canvasText === true && current?.canvasImage !== true ? {canvasText:true} : {}),
     expiresAt: 0, paused: true, scrollSpeed: 'normal',
     audioStopImmediate: options.immediateAudioStop===true
   });
@@ -2139,7 +2188,7 @@ async function saveNarrationEntry(data, entryId = '') {
       { name: 'Narration', type: 'text', text: { content: html, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
     ]);
   } else {
-    entry = await JournalEntry.implementation.create({
+    entry = await foundry.documents.JournalEntry.implementation.create({
       name, flags, folder: folderId || null,
       pages: [{ name: 'Narration', type: 'text', text: { content: html, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]
     }, { pack: LIBRARY_PACK });
@@ -3319,8 +3368,8 @@ export function initializeNarration() {
     console.info(`${LOG} 🧹 | Library cleanup is manual and reference-aware; no files are auto-deleted.`);
   }
   Hooks.on('chatMessage', handleChatCommand);
-  Hooks.on('createChatMessage', message => {
-    void handlePlayerNarration(message).catch(error => {
+  Hooks.on('createChatMessage', (message, _options, userId) => {
+    void handlePlayerNarration(message, userId).catch(error => {
       console.error(`${LOG} ❌ | Player narration synchronization failed`, error);
     });
   });
@@ -3336,5 +3385,5 @@ export function contributeNarrationTool(tools) {
   };
 }
 export const narrationApi = Object.freeze({
-  openDialog: openNarrationDialog, narrate, close: closeNarration
+  openDialog: openNarrationDialog, narrate, close: closeNarration, previewCanvasNote, closeCanvasNotePreview
 });

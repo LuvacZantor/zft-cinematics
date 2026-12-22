@@ -1,8 +1,9 @@
+import { registerCanvasNotes, initializeCanvasNotes } from './canvas-notes/main.mjs';
 import { registerNarrationSettings, initializeNarration, contributeNarrationTool, narrationApi } from './narration.js';
 import { registerCameraSettings, initializeSmoothCamera, contributeSmoothCameraTool, smoothCameraApi } from './smooth-camera.js';
 
 const ID = 'zft-cinematics';
-const VERSION = '0.2.0-dev.27';
+const VERSION = '14.0.0-dev.2';
 const LOG = `[ZFT] 🎬 v${VERSION}`;
 const EFFECTS = ['fade', 'wipe-left', 'wipe-right', 'wipe-up', 'wipe-down'];
 const PRESENTATION_MODES = ['black', 'logo', 'single', 'random'];
@@ -16,6 +17,7 @@ const active = new Map();
 // A quick choice affects one activation only and never changes saved world defaults.
 let nextEffect = null;
 let bypassNative = false;
+let nativeWrapperInstalled = false;
 
 // Expose an ephemeral one-shot choice to CSS. This is local to the GM browser;
 // it never modifies the saved world default or affects player clients.
@@ -82,7 +84,7 @@ function appendLogoOverlay(element, logoPath) {
   element.append(logo);
 }
 
-// Foundry V13's static FilePicker.browse returns the directory's file list.
+// Foundry's static FilePicker.browse returns the directory's file list.
 // Only the GM browses it, and the chosen path is included in the cover socket
 // payload so players never independently randomize their own splash media.
 async function listRandomMedia(folder, refresh = false) {
@@ -148,13 +150,31 @@ async function animate(element, frames, duration, signal) {
   try { await animation.finished; }
   finally { signal.removeEventListener('abort', onAbort); }
 }
+// V14's persistent TransitionContainer exposes a public reservation flag for
+// external workflows. Acquire on every receiving client before scene activation.
+// Never change a Scene's stored transition options or release another owner's lock.
+function reserveCoreTransition() {
+  const container = typeof canvas !== 'undefined' ? canvas?.transition : null;
+  if (!container || typeof container.isLocked !== 'boolean' || container.isLocked) return () => {};
+  container.isLocked = true;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    container.isLocked = false;
+  };
+}
 function cleanup(id) {
   const state = active.get(id);
   if (!state) return;
   active.delete(id);
   clearTimeout(state.watchdog);
-  state.abort.abort();
-  state.overlay.remove();
+  try {
+    state.abort.abort();
+    state.overlay.remove();
+  } finally {
+    state.releaseCoreTransition();
+  }
 }
 function cancelAll() {
   for (const id of [...active.keys()]) cleanup(id);
@@ -184,32 +204,39 @@ function coverFrames(effect) {
   }
 }
 
-async function cover({ id, effect, splash, presentation, duration }) {
+async function cover({ id, sender, effect, splash, presentation, duration }) {
+  if (active.has(id)) return false; // Ignore duplicate cover packets.
   cancelAll();
   const abort = new AbortController();
-  const overlay = overlayElement();
-  // Retain splash fallback for older in-flight payloads during development.
-  const visual = presentation ?? { mode: 'single', src: splash, fit: 'cover', logo: '' };
-  overlay.dataset.presentation = visual.mode ?? 'single';
-  // The initiating GM might disconnect before sending a reveal/cancel; never leave a
-  // remote client under a permanent overlay when a transition is interrupted.
-  const watchdog = setTimeout(() => {
-    if (active.has(id)) {
-      console.warn(`${LOG} ⚠️ | Transition watchdog removed a stale overlay`, { id });
-      cleanup(id);
-    }
-  }, Math.max(8000, Number(setting('loadTimeout')) * 1000 + 2 * duration + 3000));
-  active.set(id, { abort, overlay, effect, duration, watchdog });
-  appendMedia(overlay, visual.src, visual.fit);
-  appendLogoOverlay(overlay, visual.logo);
-  console.info(`${LOG} 🎯 | Cover started`, { effect, id });
+  let overlay;
+  let releaseCoreTransition = () => {};
   try {
-    // A fully opaque black/splash cover is applied before the scene changes.
+    releaseCoreTransition = reserveCoreTransition();
+    overlay = overlayElement();
+    // Retain splash fallback for older in-flight payloads during development.
+    const visual = presentation ?? { mode: 'single', src: splash, fit: 'cover', logo: '' };
+    overlay.dataset.presentation = visual.mode ?? 'single';
+    // A disconnect or abandoned transition must release both the screen and
+    // the V14 native transition reservation, even if reveal never arrives.
+    const watchdog = setTimeout(() => {
+      if (active.has(id)) {
+        console.warn(`${LOG} ⚠️ | Transition watchdog removed a stale overlay`, { id });
+        cleanup(id);
+      }
+    }, Math.max(8000, Number(setting('loadTimeout')) * 1000 + 2 * duration + 3000));
+    active.set(id, { abort, overlay, effect, duration, watchdog, sender, releaseCoreTransition });
+    appendMedia(overlay, visual.src, visual.fit);
+    appendLogoOverlay(overlay, visual.logo);
+    console.info(`${LOG} 🎯 | Cover started`, { effect, id });
     await animate(overlay, coverFrames(effect), duration, abort.signal);
-    return true;
+    return active.has(id) && !abort.signal.aborted;
   } catch (error) {
     if (error.name !== 'AbortError') console.error(`${LOG} ❌ | Cover failed`, error);
-    cleanup(id);
+    if (active.has(id)) cleanup(id);
+    else {
+      overlay?.remove();
+      releaseCoreTransition();
+    }
     return false;
   }
 }
@@ -222,19 +249,24 @@ function revealFrames(effect) {
     default: return [{ opacity: 1 }, { opacity: 0 }];
   }
 }
-async function reveal({ id, sceneId }) {
+async function reveal({ id, sceneId, levelId }) {
   const state = active.get(id);
   if (!state) {
     console.warn(`${LOG} ⚠️ | Reveal received without an active cover`, { id, sceneId });
     return false;
   }
   const deadline = Date.now() + Math.max(5000, Number(setting('loadTimeout')) * 1000);
+  // A destination level is a GM view option, not a requirement for all players.
+  // Players may have access to a different level of the same Scene.
+  const expectedLevel = game.user.id === state.sender ? levelId : null;
+  const destinationReady = () => Boolean(canvas?.ready && !canvas.loading &&
+    canvas.scene?.id === sceneId && (!expectedLevel || canvas.level?.id === expectedLevel));
   try {
-    while ((!canvas?.ready || canvas?.scene?.id !== sceneId) && Date.now() < deadline) {
+    while (!destinationReady() && Date.now() < deadline) {
       if (state.abort.signal.aborted) return false;
       await sleep(100);
     }
-    if (!canvas?.ready || canvas?.scene?.id !== sceneId) {
+    if (!destinationReady()) {
       console.warn(`${LOG} ⚠️ | Canvas load timeout, clearing overlay`, { sceneId });
       return false;
     }
@@ -254,13 +286,31 @@ function receive(payload) {
   const sender = game.users.get(payload.sender);
   // Sockets coordinate screen effects only. They never grant document permissions.
   if (!sender?.isGM || !sender.active) return;
-  if (payload.action === 'cover') return cover(payload);
-  if (payload.action === 'reveal') return reveal(payload);
-  if (payload.action === 'cancel') cancelAll();
+  if (payload.action === 'cover') {
+    if (typeof payload.id !== 'string' || !payload.id || !EFFECTS.includes(payload.effect) ||
+        !Number.isFinite(payload.duration) || payload.duration < 250 || payload.duration > 3000) return false;
+    return cover(payload);
+  }
+  if (payload.action === 'reveal') {
+    if (active.get(payload.id)?.sender !== payload.sender || typeof payload.sceneId !== 'string') return false;
+    return reveal(payload);
+  }
+  if (payload.action === 'cancel') {
+    // Failure of an older transition must not clear a newer GM's cover.
+    if (typeof payload.id === 'string') {
+      if (active.get(payload.id)?.sender === payload.sender) cleanup(payload.id);
+    } else cancelAll(); // Preserve the explicit public GM cancel-all command.
+  }
 }
 function broadcast(action, data = {}) {
   const payload = { module: ID, sender: game.user.id, action, ...data };
-  game.socket.emit(`module.${ID}`, payload);
+  try {
+    game.socket.emit(`module.${ID}`, payload);
+  } catch (error) {
+    // Local cleanup must still happen if the socket is disconnected.
+    if (action === 'cancel') return receive(payload);
+    throw error;
+  }
   // Foundry module socket messages are not guaranteed to echo to the sender.
   return receive(payload);
 }
@@ -307,13 +357,13 @@ async function transition(destination, options = {}, activateOriginal = null, is
     if (game.scenes.active?.id !== scene.id) {
       throw new Error(`Foundry did not activate the destination: ${scene.name}`);
     }
-    const revealed = await broadcast('reveal', { id, sceneId: scene.id });
+    const revealed = await broadcast('reveal', { id, sceneId: scene.id, levelId: options.levelId });
     if (!revealed) throw new Error('Destination reveal did not complete');
     return true;
   } catch (error) {
     console.error(`${LOG} ❌ | Scene transition failed`, error);
     ui.notifications.error(`ZFT Cinematics: transition failed. See console for details.`);
-    broadcast('cancel');
+    broadcast('cancel', { id });
     // Never strand a normal Foundry activation if the cover animation fails
     // BEFORE we invoke the original activation. Do not retry one that already ran.
     if (isNative && !activationStarted && activateOriginal) {
@@ -322,6 +372,8 @@ async function transition(destination, options = {}, activateOriginal = null, is
     }
     return false;
   } finally {
+    // Local cleanup is unconditional even if the initiating GM disconnected.
+    cleanup(id);
     transition.busy = false;
   }
 }
@@ -492,6 +544,7 @@ async function openControls() {
 // while the old scene is still displayed. A passive preUpdateScene hook is too late
 // (and is not guaranteed to be raised by the native activation flow).
 function installNativeSceneActivation() {
+  if (nativeWrapperInstalled) return;
   if (!game.modules.get('lib-wrapper')?.active || typeof libWrapper === 'undefined') {
     console.warn(`${LOG} ⚠️ | Automatic native scene transitions need an active libWrapper. Use the native Activate action once libWrapper is enabled.`);
     return;
@@ -510,12 +563,15 @@ function installNativeSceneActivation() {
         console.info(`${LOG} 🎯 | Native scene activation captured`, {
           destination: this.name, effect: effect ?? setting('effect')
         });
-        const success = await transition(this, { effect: effect ?? setting('effect') }, () => wrapped(...args), true);
+        const success = await transition(this, {
+          effect: effect ?? setting('effect'), levelId: args[0]?.viewOptions?.level
+        }, () => wrapped(...args), true);
         // Keep the normal Scene.activate() return shape for callers.
         if (success === true || game.scenes.active?.id === this.id) return this;
         return success;
-      }, 'WRAPPER');
-    console.info(`${LOG} ✅ | Native Scene.activate wrapper registered`);
+      }, 'MIXED');
+    nativeWrapperInstalled = true;
+    console.info(`${LOG} ✅ | Native Scene.activate wrapper registered (V14)`);
   } catch (error) {
     console.error(`${LOG} ❌ | Unable to install native scene transition wrapper`, error);
     ui.notifications.warn('ZFT Cinematics: automatic scene activation could not be hooked. Native activation continues without cinematic effects.');
@@ -612,7 +668,7 @@ function browseSplash(input) {
 // This deliberately preserves the ordinary Foundry settings Save Changes flow.
 Hooks.on('renderSettingsConfig', (app, html) => {
   if (!game.user?.isGM) return;
-  const root = app.element ?? html?.[0] ?? html;
+  const root = app.element?.querySelector ? app.element : (html?.querySelector ? html : html?.[0]);
   const input = root?.querySelector?.('[name="zft-cinematics.splash"]');
   if (!input || input.parentElement?.querySelector('.zft-cinematics-browse')) return;
   const button = document.createElement('button');
@@ -631,6 +687,7 @@ Hooks.on('renderSettingsConfig', (app, html) => {
 
 Hooks.once('init', () => {
   registerNarrationSettings();
+  registerCanvasNotes();
   registerCameraSettings();
   game.settings.register(ID, 'automatic', {
     name: 'Enable Automatic Scene Transitions',
@@ -684,6 +741,11 @@ Hooks.once('setup', initializeSmoothCamera);
 
 Hooks.once('ready', () => {
   initializeNarration();
+  void initializeCanvasNotes(
+    request => game.user?.isGM ? narrationApi.narrate(request) : false,
+    request => game.user?.isGM ? narrationApi.previewCanvasNote(request) : false,
+    () => narrationApi.closeCanvasNotePreview()
+  );
   // Fallback only if setup-time registration was unavailable.
   initializeSmoothCamera();
   syncQuickEffectHighlight();

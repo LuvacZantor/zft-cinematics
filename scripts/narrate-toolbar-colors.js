@@ -1,5 +1,5 @@
 /*
- * ZFT Cinematics Narrate toolbar color compatibility, v0.2.0-dev.27.
+ * ZFT Cinematics Narrate toolbar color compatibility, v14.0.0-dev.2.
  * The existing Narrate stylesheet intentionally retains amber/emerald defaults.
  * This narrowly scoped rule only appears when ZFT Tools has an explicit custom
  * color for Narrate, giving that choice precedence over legacy !important CSS.
